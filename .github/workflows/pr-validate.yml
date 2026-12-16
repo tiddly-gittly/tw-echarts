@@ -52,8 +52,23 @@ jobs:
       - name: Install Dependencies
         run: pnpm install
 
-      - name: Install Playwright Browser
+      - name: Get Playwright version
         if: ${{ hashFiles('wiki/tiddlers/tests/playwright/**/*.ts') != '' }}
+        id: pw-version
+        run: |
+          version=$(pnpm exec playwright --version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        if: ${{ hashFiles('wiki/tiddlers/tests/playwright/**/*.ts') != '' }}
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-chromium-${{ steps.pw-version.outputs.version }}
+
+      - name: Install Playwright browsers and system dependencies
+        if: ${{ hashFiles('wiki/tiddlers/tests/playwright/**/*.ts') != '' }}
+        timeout-minutes: 10
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Lint Code
