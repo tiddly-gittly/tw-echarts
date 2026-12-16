@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -30,13 +30,13 @@ jobs:
         if: steps.tests.outputs.found == 'true'
         uses: actions/setup-node@v6
         with:
-          node-version: lts/*
+          node-version: '24'
 
       - name: Setup pnpm
         if: steps.tests.outputs.found == 'true'
         uses: pnpm/action-setup@v6
         with:
-          version: latest
+          version: '11.8.0'
           run_install: false
 
       - name: Get pnpm store directory
@@ -83,7 +83,7 @@ jobs:
         run: pnpm test:playwright
 
       - name: Upload Playwright report
-        if: always() && steps.tests.outputs.found == 'true'
+        if: always() && steps.tests.outputs.found == 'true' && hashFiles('playwright-report/**') != ''
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
