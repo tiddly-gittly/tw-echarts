@@ -13,7 +13,6 @@ concurrency:
 
 jobs:
   e2e:
-    if: ${{ hashFiles('wiki/tiddlers/tests/playwright/**/*.ts') != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -23,24 +22,32 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Check for Playwright tests
+        id: tests
+        run: echo "found=${{ hashFiles('wiki/tiddlers/tests/playwright/**/*.ts') != '' }}" >> "$GITHUB_OUTPUT"
+
       - name: Install Node.js
+        if: steps.tests.outputs.found == 'true'
         uses: actions/setup-node@v6
         with:
           node-version: lts/*
 
       - name: Setup pnpm
+        if: steps.tests.outputs.found == 'true'
         uses: pnpm/action-setup@v6
         with:
           version: latest
           run_install: false
 
       - name: Get pnpm store directory
+        if: steps.tests.outputs.found == 'true'
         id: pnpm-cache
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_OUTPUT
 
       - name: Cache dependencies
+        if: steps.tests.outputs.found == 'true'
         uses: actions/cache@v5
         with:
           path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
@@ -49,29 +56,34 @@ jobs:
             ${{ runner.os }}-pnpm-
 
       - name: Install dependencies
+        if: steps.tests.outputs.found == 'true'
         run: pnpm install
 
       - name: Get Playwright version
+        if: steps.tests.outputs.found == 'true'
         id: pw-version
         run: |
           version=$(pnpm exec playwright --version)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
+        if: steps.tests.outputs.found == 'true'
         uses: actions/cache@v5
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-${{ runner.arch }}-playwright-chromium-${{ steps.pw-version.outputs.version }}
 
       - name: Install Playwright browsers and system dependencies
+        if: steps.tests.outputs.found == 'true'
         timeout-minutes: 10
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run Playwright tests
+        if: steps.tests.outputs.found == 'true'
         run: pnpm test:playwright
 
       - name: Upload Playwright report
-        if: always()
+        if: always() && steps.tests.outputs.found == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
