@@ -72,11 +72,11 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Lint Code
-        if: hashFiles('src/**/*.js', 'src/**/*.mjs', 'src/**/*.cjs', 'src/**/*.ts', 'src/**/*.tsx', 'src/**/*.jsx') != ''
+        if: hashFiles('src/**/*.js', 'src/**/*.mjs', 'src/**/*.cjs', 'src/**/*.ts', 'src/**/*.tsx', 'src/**/*.jsx', '!src/**/*.min.js') != ''
         run: |
           # Retain the full advisory scan; a broken linter must fail CI.
           status=0
-          pnpm exec eslint ./src --max-warnings 0 --format json --output-file eslint-report.json || status=$?
+          pnpm exec eslint ./src --ignore-pattern '**/*.min.js' --max-warnings 0 --format json --output-file eslint-report.json || status=$?
           if [ "$status" -gt 1 ]; then exit "$status"; fi
           node <<'NODE' >> "$GITHUB_STEP_SUMMARY"
           const files = require('./eslint-report.json');
