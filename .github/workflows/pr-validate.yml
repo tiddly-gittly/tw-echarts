@@ -72,8 +72,50 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Lint Code
-        run: pnpm exec eslint ./src --max-warnings 0
-        continue-on-error: true
+        if: hashFiles('src/**/*.js', 'src/**/*.mjs', 'src/**/*.cjs', 'src/**/*.ts', 'src/**/*.tsx', 'src/**/*.jsx') != ''
+        run: |
+          # Retain the full advisory scan; a broken linter must fail CI.
+          status=0
+          pnpm exec eslint ./src --max-warnings 0 --format json --output-file eslint-report.json || status=$?
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+          node <<'NODE' >> "$GITHUB_STEP_SUMMARY"
+          const files = require('./eslint-report.json');
+          const messages = files.flatMap(file => file.messages);
+          const errors = messages.filter(m => m.severity === 2).length;
+          console.log('### ESLint (advisory)');
+          console.log(errors + ' errors, ' + (messages.length - errors) + ' warnings. Full results: eslint-report artifact.');
+          if (messages.some(m => m.fatal)) process.exit(1);
+          NODE
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+            git diff --unified=0 FETCH_HEAD HEAD -- src > "$RUNNER_TEMP/eslint.diff"
+            node <<'NODE'
+          const fs = require('fs');
+          const changes = new Map();
+          let ranges;
+          for (const line of fs.readFileSync(process.env.RUNNER_TEMP + '/eslint.diff', 'utf8').split('\n')) {
+            if (line.startsWith('+++ b/')) changes.set(line.slice(6), ranges = []);
+            const hunk = line.match(/^@@ .*?\+(\d+)(?:,(\d+))? @@/);
+            if (hunk && ranges) ranges.push([Number(hunk[1]), Number(hunk[2] ?? 1)]);
+          }
+          for (const file of require('./eslint-report.json')) {
+            const name = require('path').relative(process.cwd(), file.filePath);
+            for (const m of file.messages) {
+              if (!changes.get(name)?.some(([start, count]) => m.line >= start && m.line < start + count)) continue;
+              console.error(name + ':' + m.line + ' ' + m.message);
+              process.exitCode = 1;
+            }
+          }
+          NODE
+          fi
+
+      - name: Upload ESLint results
+        if: always() && hashFiles('eslint-report.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: eslint-report
+          path: eslint-report.json
+          retention-days: 5
 
       - name: Run Tests
         run: pnpm run test
